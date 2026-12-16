@@ -250,8 +250,9 @@
                         나이스 명렬표 업로드 (생년월일·성장평가·생활평가 자동 연동)
                         <div class="upload-desc">
                             <span style="display:block; margin-bottom:6px;">• <b>반별 시트 나누기:</b> 업로드할 한 파일 안에 반별로 시트를 나누어 붙여 넣고, 시트명을 <b>1반, 2반, 3반...</b> 형식으로 맞춰주세요.</span>
-                            <span style="display:block; margin-bottom:6px;">• <b>병합 프로그램 활용 시:</b> 반별 명렬표 다운받을 때 <b>성별·생년월일</b>을 포함해 내려받은 뒤, <b>비고</b> 열은 지우고 <b>생활평가</b>·<b>성장평가</b> 열을 작성해 병합해 주세요.</span>
-                            <span style="display:block;">• <b>자동 체크 및 배정:</b> 성장평가·생활평가 <b>C(또는 하)</b>는 각각 '부', '행'으로 자동 체크되며, 남·여별 순위(성장→생활→이름) 기준으로 순차 배정됩니다.</span>
+                            <span style="display:block; margin-bottom:6px;">• <b>병합 프로그램 활용 시:</b> 반별 명렬표를 <b>성별·생년월일</b> 포함해 내려받은 뒤, <b>생활평가</b>·<b>성장평가</b>(또는 <b>석차</b>)·<b>비고</b> 열을 함께 적어 병합해 주세요. (병합 시 <b>비고</b> 열도 함께 합쳐집니다.)</span>
+                            <span style="display:block; margin-bottom:6px;">• <b>비고 자동 반영:</b> 업로드 파일의 <b>비고</b> 열에 <b>특</b> 또는 <b>특수</b>를 적으면 <b>특(특수)</b>로, <b>쌍</b> 또는 <b>쌍둥이</b>를 적으면 <b>(쌍)</b>으로 업로드 즉시 반영됩니다.</span>
+                            <span style="display:block;">• <b>성장평가(또는 석차) 및 자동 '부' 체크:</b> 성장평가·생활평가 <b>C(또는 하)</b>는 '부'/'행'으로 자동 체크되며, <b>석차</b>(공동 등수 가능)로 입력한 경우 <b>성장→생활→이름</b> 순으로 정렬되고 <b>한 반 전체 하위 2명</b>이 기본 '부'로 표시됩니다.</span>
                         </div>
                     </div>
                     <div class="merge-btn-wrapper">
@@ -271,7 +272,7 @@
 <div id="merge-modal" class="modal-backdrop">
     <div class="modal-content">
         <h3>🗂 여러 엑셀 파일 하나로 합치기</h3>
-        <p>반별 명렬표 다운받을 때 <b>성별·생년월일</b>을 포함해 받으신 뒤, <b>비고</b> 열은 지우고 <b>생활평가·성장평가</b> 열을 적어 병합할 파일들을 선택해주세요. 각 파일의 <b>첫 번째 시트</b>가 파일명 그대로 시트명이 되어 '통합본.xlsx'로 합쳐집니다.</p>
+        <p>반별 명렬표를 <b>성별·생년월일</b> 포함해 내려받은 뒤, <b>생활평가·성장평가</b>(또는 석차)·<b>비고</b> 열을 함께 적어 병합할 파일들을 선택해주세요. 병합 시 <b>비고</b> 열도 같이 합쳐지며, <b>특/특수</b>는 <b>특(특수)</b>로, <b>쌍/쌍둥이</b>는 <b>(쌍)</b>으로 업로드 즉시 반영됩니다.</p>
         <input type="file" id="merge-file-input" multiple accept=".xlsx, .xls">
         <div class="modal-actions">
             <button class="btn save-btn" onclick="startMerge()">병합 시작</button>
@@ -307,7 +308,36 @@
         return str;
     }
 
-    // 등급 정렬용 점수 (A: 1, B: 2, C/하: 3, 미입력/기타: 4)
+    // 성장평가(등급 또는 석차) 값 판별: 숫자 석차면 { isRank: true, rankNum: 숫자 } 반환
+    function parseGrowthValue(val) {
+        if (val === undefined || val === null) return { isRank: false, norm: "", rankNum: null };
+        const rawStr = val.toString().trim();
+        if (!rawStr) return { isRank: false, norm: "", rankNum: null };
+
+        // '1등', '1위', '1' 같은 석차 표기 지원
+        const cleanedNum = rawStr.replace(/(등|위)$/g, '').trim();
+        if (/^[+-]?\d+(\.\d+)?$/.test(cleanedNum)) {
+            const num = parseFloat(cleanedNum);
+            if (!isNaN(num)) {
+                return { isRank: true, norm: "", rankNum: num };
+            }
+        }
+        return { isRank: false, norm: normalizeGrade(rawStr), rankNum: null };
+    }
+
+    // 성장평가 정렬 기준: 석차 숫자 우선(1등이 앞, 공동 등수 가능) / 등급 A(1) -> B(2) -> C/하(3) -> 미입력(4)
+    function growthSortOrder(val) {
+        const parsed = parseGrowthValue(val);
+        if (parsed.isRank) {
+            return parsed.rankNum;
+        }
+        if (parsed.norm === "A") return 1;
+        if (parsed.norm === "B") return 2;
+        if (parsed.norm === "C") return 3;
+        return 999999;
+    }
+
+    // 생활평가 정렬용 점수 (A: 1, B: 2, C/하: 3, 미입력/기타: 4)
     function gradeSortOrder(grade) {
         const norm = normalizeGrade(grade);
         if (norm === "A") return 1;
@@ -316,9 +346,9 @@
         return 4;
     }
 
-    // 성장평가 -> 생활평가 -> 이름 오름차순 비교 함수 (엑셀에서 이름순 -> 생활평가순 -> 성장평가순 정렬한 결과와 동일)
+    // 성장평가(또는 석차) -> 생활평가 -> 이름 오름차순 비교 함수
     function compareByNameAndEval(a, b) {
-        const growthDiff = gradeSortOrder(a.growthEval) - gradeSortOrder(b.growthEval);
+        const growthDiff = growthSortOrder(a.growthEval) - growthSortOrder(b.growthEval);
         if (growthDiff !== 0) return growthDiff;
 
         const lifeDiff = gradeSortOrder(a.lifeEval) - gradeSortOrder(b.lifeEval);
@@ -335,10 +365,10 @@
         const sheetCount = Math.max(1, currentCount || 1);
         for (let i = 1; i <= sheetCount; i++) {
             const aoa = [
-                ["성명", "성별", "생년월일", "성장평가", "생활평가"],
-                ["홍길동", "남", "2016.05.04", "A", "A"],
-                ["김영희", "여", "2016.08.15", "B", "C"],
-                ["이철수", "남", "2016.11.20", "하", "B"]
+                ["성명", "성별", "생년월일", "성장평가", "생활평가", "비고"],
+                ["홍길동", "남", "2016.05.04", "A", "A", "특수"],
+                ["김영희", "여", "2016.08.15", "B", "C", "쌍둥이"],
+                ["이철수", "남", "2016.11.20", "하", "B", ""]
             ];
             XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), i + "반");
         }
@@ -391,7 +421,7 @@
     function pushHistory() { if (historyStack.length > 50) historyStack.shift(); historyStack.push(JSON.stringify({ students: students.map(s => ({...s})), conflictRules: document.getElementById('conflict-rules').value })); }
     function undoMove() { if (historyStack.length === 0) return; const lastState = JSON.parse(historyStack.pop()); students = lastState.students; document.getElementById('conflict-rules').value = lastState.conflictRules; renderTable(); }
     function formatBirth(str) { if(!str) return ""; let clean = str.toString().replace(/[^0-9]/g, ''); if(clean.length === 8) return clean.substring(2); return clean; }
-    function getNote(s) { let notes = []; if(s.memos.includes('특')) notes.push('특수'); if(s.memos.includes('부')) notes.push('부진아'); if(s.memos.includes('행')) notes.push('행동과잉'); if(s.isTwin) notes.push('쌍둥이'); if(s.isSingle) notes.push('한부모'); if(s.isTransfer) notes.push('전학예정'); if(s.customMemo) notes.push(s.customMemo); return notes.join(', '); }
+    function getNote(s) { let notes = []; if(s.memos.includes('특') && !(s.customMemo || '').split(',').map(x=>x.trim()).includes('특수')) notes.push('특수'); if(s.memos.includes('부')) notes.push('부진아'); if(s.memos.includes('행')) notes.push('행동과잉'); if(s.isTwin) notes.push('쌍둥이'); if(s.isSingle) notes.push('한부모'); if(s.isTransfer) notes.push('전학예정'); if(s.customMemo) notes.push(s.customMemo); return notes.join(', '); }
     function addStudentManual() { pushHistory(); const name = document.getElementById('add-name').value.trim(); const gender = document.getElementById('add-gender').value; const cBan = parseInt(document.getElementById('add-cban').value); if(!name || isNaN(cBan)) return; const newSt = { id: `s-${Math.random()}`, name, gender, birth: "", cBan, cNo: 99, growthEval: "", lifeEval: "", nBanName: banNames[0], memos: [], customMemo: "", isTwin: false, isSingle: false, isTransfer: false, initialNBanName: banNames[0], timestamp: Date.now() }; students.push(newSt); renderTable(); }
 
     document.getElementById('fileInput').onchange = (e) => {
@@ -413,10 +443,33 @@
                     
                     const rawGrowth = (s['성장평가'] !== undefined && s['성장평가'] !== null) ? s['성장평가'].toString().trim() : "";
                     const rawLife = (s['생활평가'] !== undefined && s['생활평가'] !== null) ? s['생활평가'].toString().trim() : "";
+                    const rawNote = (s['비고'] !== undefined && s['비고'] !== null) ? s['비고'].toString().trim() : "";
                     
                     const autoMemos = [];
-                    if (normalizeGrade(rawGrowth) === 'C') autoMemos.push('부');
+                    const growthInfo = parseGrowthValue(rawGrowth);
+                    if (!growthInfo.isRank && growthInfo.norm === 'C') autoMemos.push('부');
                     if (normalizeGrade(rawLife) === 'C') autoMemos.push('행');
+
+                    const noteTokens = rawNote
+                        .split(/[\/,]+/)
+                        .map(t => t.trim())
+                        .filter(Boolean);
+
+                    const hasSpecial = noteTokens.some(t => t === '특' || t === '특수' || t.includes('특수'));
+                    const hasTwin = noteTokens.some(t => t === '쌍' || t === '쌍둥이' || t.includes('쌍둥이'));
+                    if (hasSpecial) autoMemos.push('특');
+
+                    // 비고에 적힌 기타 메모(쌍/쌍둥이는 isTwin 태그로 처리, 특/특수는 '특수'로 표시)
+                    const extraNotes = [];
+                    noteTokens.forEach(t => {
+                        if (t === '쌍' || t === '쌍둥이' || t.includes('쌍둥이')) return;
+                        if (t === '특' || t === '특수') {
+                            extraNotes.push('특수');
+                        } else {
+                            extraNotes.push(t);
+                        }
+                    });
+                    const uniqueExtraNotes = [...new Set(extraNotes)];
 
                     parsedRows.push({
                         rawName,
@@ -425,11 +478,26 @@
                         cNo: idx + 1,
                         growthEval: rawGrowth,
                         lifeEval: rawLife,
-                        memos: autoMemos
+                        memos: autoMemos,
+                        isTwin: hasTwin,
+                        customMemo: uniqueExtraNotes.join(', ')
                     });
                 });
 
-                // 남학생·여학생 각각 성장평가 -> 생활평가 -> 이름 오름차순 정렬 후 1순위부터 순차 배정
+                // 석차로 입력된 반에서는 한 반 전체(남+여) 기준 석차 숫자가 가장 큰 하위 2명을 기본 '부'로 표시 (공동 등수 포함)
+                const rankCandidates = parsedRows
+                    .map((r, idx) => ({ idx, info: parseGrowthValue(r.growthEval) }))
+                    .filter((item) => item.info.isRank)
+                    .sort((a, b) => b.info.rankNum - a.info.rankNum);
+
+                const bottomTwoIndices = new Set(rankCandidates.slice(0, 2).map((item) => item.idx));
+                bottomTwoIndices.forEach((targetIdx) => {
+                    if (!parsedRows[targetIdx].memos.includes('부')) {
+                        parsedRows[targetIdx].memos.push('부');
+                    }
+                });
+
+                // 남학생·여학생 각각 성장평가(또는 석차) -> 생활평가 -> 이름 오름차순 정렬 후 1순위부터 순차 배정
                 ['남', '여'].forEach((g) => {
                     const genderRows = parsedRows
                         .filter((r) => r.gender === g)
@@ -449,8 +517,8 @@
                             lifeEval: p.lifeEval,
                             nBanName: banNames[targetIdx],
                             memos: [...p.memos],
-                            customMemo: "",
-                            isTwin: false,
+                            customMemo: p.customMemo || "",
+                            isTwin: Boolean(p.isTwin),
                             isSingle: false,
                             isTransfer: false,
                             initialNBanName: banNames[targetIdx],
@@ -545,7 +613,7 @@
                         const memoHtml = s.customMemo ? `<span style="color:#e67e22; font-weight:bold;">${s.customMemo}</span><br>` : '';
                         
                         html += `<div class="student ${s.gender==='남'?'male':'female'} ${isDup?'duplicate-name':''} ${isConflict?'conflict-warning':''} ${movedStudentIds.includes(s.id)?'just-moved':''} ${s.isTransfer?'st-transfer':''}" draggable="true" id="${s.id}" ondragstart="draggedId=this.id; event.stopPropagation();" oncontextmenu="showMenu(event, '${s.id}')">`;
-                        html += `${s.name}${tags.length > 0 ? ` <span style="font-size:11px; font-weight:normal;">(${tags.join(',')})</span>` : ''}`;
+                        html += `${s.name}${tags.length > 0 ? ` <span style="font-size:16px; font-weight:900; color:#c0392b; background:rgba(255,255,0,0.45); padding:1px 5px; border-radius:4px; margin-left:3px;">(${tags.join(',')})</span>` : ''}`;
                         html += `<div style="font-size:10px; font-weight:normal; margin-top:2px;">${memoHtml}${s.birth || ''}</div></div>`;
                     });
                     html += `</div>`;
@@ -679,19 +747,20 @@
                     const worksheet = workbook.Sheets[firstSheetName];
                     const rows = XLSX.utils.sheet_to_json(worksheet, { defval: "" });
                     
-                    // 성명, 성별, 생년월일, 성장평가, 생활평가 항목을 명확히 정리해 병합
+                    // 성명, 성별, 생년월일, 성장평가, 생활평가, 비고 항목을 포함해 정리·병합
                     const normalizedRows = rows.map(r => {
                         return {
                             "성명": r["성명"] || r["이름"] || "",
                             "성별": r["성별"] || "",
                             "생년월일": r["생년월일"] || r["주민등록번호"] || "",
                             "성장평가": r["성장평가"] !== undefined ? r["성장평가"] : "",
-                            "생활평가": r["생활평가"] !== undefined ? r["생활평가"] : ""
+                            "생활평가": r["생활평가"] !== undefined ? r["생활평가"] : "",
+                            "비고": r["비고"] !== undefined ? r["비고"] : ""
                         };
                     });
 
                     const outSheet = normalizedRows.length > 0
-                        ? XLSX.utils.json_to_sheet(normalizedRows, { header: ["성명", "성별", "생년월일", "성장평가", "생활평가"] })
+                        ? XLSX.utils.json_to_sheet(normalizedRows, { header: ["성명", "성별", "생년월일", "성장평가", "생활평가", "비고"] })
                         : worksheet;
 
                     let newSheetName = file.name.replace(/\.(xlsx|xls)$/i, '').slice(0, 31);
