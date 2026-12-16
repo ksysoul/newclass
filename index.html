@@ -457,12 +457,21 @@
 
                     const hasSpecial = noteTokens.some(t => t === '특' || t === '특수' || t.includes('특수'));
                     const hasTwin = noteTokens.some(t => t === '쌍' || t === '쌍둥이' || t.includes('쌍둥이'));
-                    if (hasSpecial) autoMemos.push('특');
+                    const hasPoor = noteTokens.some(t => t === '부' || t === '부진' || t === '부진아' || t.includes('부진'));
+                    const hasBehavior = noteTokens.some(t => t === '행' || t === '행동' || t === '행동과잉' || t.includes('행동'));
+                    const hasTransfer = noteTokens.some(t => t === '전' || t === '전학' || t === '전학예정' || t.includes('전학'));
 
-                    // 비고에 적힌 기타 메모(쌍/쌍둥이는 isTwin 태그로 처리, 특/특수는 '특수'로 표시)
+                    if (hasSpecial && !autoMemos.includes('특')) autoMemos.push('특');
+                    if (hasPoor && !autoMemos.includes('부')) autoMemos.push('부');
+                    if (hasBehavior && !autoMemos.includes('행')) autoMemos.push('행');
+
+                    // 비고에 적힌 기타 메모(쌍/쌍둥이, 부/부진/부진아, 행/행동/행동과잉, 전/전학/전학예정은 전용 태그/속성으로 처리하고 중복 표기 방지)
                     const extraNotes = [];
                     noteTokens.forEach(t => {
                         if (t === '쌍' || t === '쌍둥이' || t.includes('쌍둥이')) return;
+                        if (t === '부' || t === '부진' || t === '부진아' || t.includes('부진')) return;
+                        if (t === '행' || t === '행동' || t === '행동과잉' || t.includes('행동')) return;
+                        if (t === '전' || t === '전학' || t === '전학예정' || t.includes('전학')) return;
                         if (t === '특' || t === '특수') {
                             extraNotes.push('특수');
                         } else {
@@ -480,6 +489,7 @@
                         lifeEval: rawLife,
                         memos: autoMemos,
                         isTwin: hasTwin,
+                        isTransfer: hasTransfer,
                         customMemo: uniqueExtraNotes.join(', ')
                     });
                 });
@@ -520,7 +530,7 @@
                             customMemo: p.customMemo || "",
                             isTwin: Boolean(p.isTwin),
                             isSingle: false,
-                            isTransfer: false,
+                            isTransfer: Boolean(p.isTransfer),
                             initialNBanName: banNames[targetIdx],
                             timestamp: Date.now() + rankIdx
                         });
